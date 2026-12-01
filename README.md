@@ -4,7 +4,7 @@ English · [简体中文](README.zh-CN.md)
 
 **A framework in development for teams that want AI to write code without letting it approve its own work.** Engineers define the expected behavior and acceptable risk. A coding agent proposes a change. The framework is being built to decide, from test results and explicit approvals, whether that change can move forward.
 
-**Available in this checkout:** [typed models](src/agentic_engineering/core/models.py) for specs, artifacts, evidence and gate decisions; packaged [JSON Schemas](schemas/) for specs and evidence; and a [SQLite ledger](src/agentic_engineering/runtime/ledger.py) that restores the latest decision for a run after restart. It rejects a `GO` record that lists missing proof. It does **not** yet verify that proof is genuine, authorize writes or resume a complete coding workflow.
+**Available in this checkout:** [typed models](src/agentic_engineering/core/models.py), packaged [JSON Schemas](schemas/), and a [SQLite ledger](src/agentic_engineering/runtime/ledger.py) for gate decision history and recovery. The [approval store](src/agentic_engineering/runtime/approval.py) restores pending spec revisions and issues single-use grants tied to an approved revision and patch digest. The [restricted executor](src/agentic_engineering/runtime/execution.py) applies approved patches to an isolated Git index, captures the resulting tree and diff, and supports recovery and [offline replay](src/agentic_engineering/core/execution.py).
 
 ## Where the approach comes from
 
@@ -29,7 +29,7 @@ The design separates model suggestions from permission to act. A recorded approv
 
 The diagram shows the target design. **OpenSpec is the single entry point for specifications**, acceptance scenarios, and implementation tasks. Agentic Engineering coordinates feature and bugfix workflows. After a human approves the spec revision and scope, a coding agent uses TDD in a sandbox to produce a candidate patch.
 
-A restricted executor applies the patch with a one-time grant tied to its digest and spec revision. CI independently verifies the exact candidate commit. The delivery gate either sends the change to human review or pauses it. The bottom of the diagram shows the protocols and gate ledger available today. Project-specific tools connect to the public core through adapters.
+The restricted executor checks the spec revision, patch digest, base commit, and approved paths. The planned M2 workflow will create a candidate commit for independent CI verification and determine whether the change can enter human review. The bottom of the diagram shows what is available today. Project-specific tools connect to the public core through adapters.
 
 ![Enterprise coding delivery architecture with OpenSpec, approvals, TDD, CI gates, and the implemented foundation](docs/diagrams/architecture.en.svg)
 
@@ -41,22 +41,22 @@ A restricted executor applies the patch with a one-time grant tied to its digest
 
 | Milestone | Acceptance test |
 | --- | --- |
-| M1.1 · Human approval and resume **(next)** | Recover the pending spec revision after restart. Adding a retry button requires approval of the revised scope. A patch execution grant applies to one version and can be consumed once. |
-| M1.2 · Permissions and offline replay | Deny unauthorized writes. Replay the same events without credentials or external side effects and reproduce the same decision. |
-| M2 · Feature workflow | Run the list example through OpenSpec. Send a correct patch to review, pause when regression evidence is missing, and block an out-of-scope edit. |
+| M1.1 · Human approval and resume **(implemented)** | Recover the pending spec revision after restart. Adding a retry button requires approval of the revised scope. A patch execution grant is tied to a revision and digest and can be consumed once. |
+| M1.2 · Permissions and offline replay **(implemented)** | Reject unauthorized patches, verify candidates after an interruption, and reproduce gate decisions from the same events offline. |
+| M2 · Feature workflow **(next)** | Run the list example through OpenSpec. Send a correct patch to review, pause when regression evidence is missing, and block an out-of-scope edit. |
 | M3 · Bugfix workflow | Show the original failure before the fix, a passing check afterward, and an unaffected control case. A high score cannot override missing evidence. |
 | M4 · CLI and evaluation | A new contributor can run, inspect, resume and replay both an allowed and a blocked case. Report raw counts for incorrect decisions and human interventions. |
 | M5 · Private extensions | Connect knowledge and tools through public interfaces without modifying the core or exposing private artifacts. |
 
 ## Try the current checkout
 
-From the repository root, with Python 3.11+ and `uv`:
+Run from the repository root with Python 3.11+, `uv`, and Git.
 
 ```sh
 uv sync --locked --extra dev
 uv run pytest -q
 ```
 
-These tests check the repository contract, schema consistency and [cross-process gate recovery](tests/unit/core/test_checkpoint.py); they do **not** validate an AI-generated patch. For contribution checks see [Contributing](CONTRIBUTING.md). For what belongs in a project-specific integration rather than the public package, see [the public/private boundary](docs/architecture/public-private-boundary.md).
+The tests cover [revision approval and competing grant consumers](tests/unit/core/test_approval.py), plus [patch scope, interruption recovery, and offline replay](tests/unit/core/test_execution.py). A trusted caller binds the base and allowed paths using `bind_grant`. The `execute` method takes a grant ID and patch bytes and saves the candidate Git tree and `candidate.diff` in a separate directory. Enterprise identity integrations are planned for a later milestone. See [Contributing](CONTRIBUTING.md) and [the public/private boundary](docs/architecture/public-private-boundary.md).
 
 [Security](SECURITY.md) · [MIT license](LICENSE)

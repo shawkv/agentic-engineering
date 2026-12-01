@@ -4,7 +4,7 @@
 
 **一个正在开发的 AI 编程框架：让 AI 写代码，但不让它给自己的改动放行。** 研发定义业务行为、验收标准和可接受的风险；编码智能体提出改动；框架的目标是根据实际测试结果和明确的人工授权，决定这次改动能否进入下一步。
 
-**当前分支已实现：**需求规格、产物、证据和门禁决定的[类型模型](src/agentic_engineering/core/models.py)，随安装包交付的[规格与证据 JSON Schema](schemas/)，以及能在重启后恢复指定运行最新决定的 [SQLite 账本](src/agentic_engineering/runtime/ledger.py)。模型会拒绝「仍有证据缺失却标记 `GO`」的记录；它**还不能**核验证据真伪、授予写权限或恢复完整开发流程。
+**当前分支已实现：**需求规格、产物、证据和门禁决定的[类型模型](src/agentic_engineering/core/models.py)、[规格与证据 JSON Schema](schemas/)，以及重启后恢复最新门禁决定的 [SQLite 账本](src/agentic_engineering/runtime/ledger.py)。[审批存储](src/agentic_engineering/runtime/approval.py)可恢复待审批规格，并为获批版本和补丁摘要签发一次性授权。[受限执行器](src/agentic_engineering/runtime/execution.py)将获准补丁应用到隔离的 Git 索引，生成候选树和实际 Diff，并支持中断恢复和[离线回放](src/agentic_engineering/core/execution.py)。
 
 ## 方法从哪里来
 
@@ -29,7 +29,7 @@
 
 下图展示目标架构。**OpenSpec 是唯一的规格入口**，负责增量规格、验收场景和实施任务。Agentic Engineering 编排需求与缺陷工作流，在人工确认规格版本与范围后，由编码 Agent 在沙箱内用 TDD 生成候选补丁。
 
-受限执行器凭绑定规格版本和补丁摘要的一次性授权应用补丁。CI 对实际候选提交独立复验，交付门禁据此决定进入人工评审或暂停。图底部标出当前已实现的协议和门禁账本。项目专属工具通过适配器接入公开核心。
+受限执行器核对规格版本、补丁摘要、基线提交和允许修改的路径。规划中的 M2 将生成候选提交并交给 CI 独立复验，再由交付门禁决定进入人工评审或暂停。图底部标出当前已实现的能力。项目专属工具通过适配器接入公开核心。
 
 ![企业级编码交付架构，包含 OpenSpec、审批、TDD、CI 门禁和已实现的底座](docs/diagrams/architecture.zh-CN.svg)
 
@@ -41,22 +41,22 @@
 
 | 里程碑 | 怎样才算完成 |
 | --- | --- |
-| M1.1 · 人工审批与恢复 **（下一步）** | 重启后仍能恢复待审批的规格版本。给空态新增重试按钮后，新版规格须重新确认。执行补丁的授权绑定具体版本，只能消费一次。 |
-| M1.2 · 权限与离线回放 | 未授权不能写入；相同事件无需凭据、不产生外部副作用，也能重现相同决定。 |
-| M2 · 需求开发工作流 | 用 OpenSpec 跑通列表需求的三种结果：正确补丁进入评审、缺回归测试时暂停、计划外改动被拒。 |
+| M1.1 · 人工审批与恢复 **（已实现）** | 重启后仍能恢复待审批的规格版本。给空态新增重试按钮后，新版规格须重新确认。补丁授权绑定版本和摘要，只能消费一次。 |
+| M1.2 · 权限与离线回放 **（已实现）** | 执行器拦截未授权的补丁，在中断后检查候选结果，相同事件可以离线重算门禁决定。 |
+| M2 · 需求开发工作流 **（下一步）** | 用 OpenSpec 跑通列表需求的三种结果：正确补丁进入评审、缺回归测试时暂停、计划外改动被拒。 |
 | M3 · 缺陷修复工作流 | 证明修复前原路径失败、修复后通过、正常对照场景不变。高评分不能抵消关键证据缺失。 |
 | M4 · CLI 与评估 | 新贡献者可运行、检查、恢复并回放放行和拒绝案例；评估报告提供误判与人工介入的原始计数。 |
 | M5 · 私有扩展验证 | 通过公开接口接入知识库和工具，不修改通用核心，不暴露私有产物。 |
 
 ## 现在可以试什么
 
-在仓库根目录执行，环境要求 Python 3.11+ 和 `uv`：
+在仓库根目录执行，环境要求 Python 3.11+、`uv` 和 Git：
 
 ```sh
 uv sync --locked --extra dev
 uv run pytest -q
 ```
 
-这些测试覆盖仓库契约、Schema 一致性和[跨进程恢复门禁决定](tests/unit/core/test_checkpoint.py)，**不是**验证 AI 生成的补丁。参与开发请看[贡献指南](CONTRIBUTING.md)；哪些集成应留在项目侧，请看[公开与私有内容边界](docs/architecture/public-private-boundary.md)。
+这些测试覆盖[规格审批与并发授权消费](tests/unit/core/test_approval.py)，以及[补丁范围、中断恢复与离线回放](tests/unit/core/test_execution.py)。可信调用方通过 `bind_grant` 绑定基线和路径范围。`execute` 接收授权 ID 与补丁字节，将候选 Git 树及 `candidate.diff` 保存到独立目录。企业身份系统通过后续适配器接入。参与开发请看[贡献指南](CONTRIBUTING.md)和[公开与私有内容边界](docs/architecture/public-private-boundary.md)。
 
 [安全政策](SECURITY.md) · [MIT 许可证](LICENSE)
