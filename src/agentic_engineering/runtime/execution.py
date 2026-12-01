@@ -17,11 +17,13 @@ from agentic_engineering.core.execution import (
     ExecutionState,
     replay_execution,
 )
+from agentic_engineering.core.feature import CandidateCommit
 from agentic_engineering.core.models import GateDecision, Identifier
 from agentic_engineering.runtime.approval import ApprovalStore
 
 _IDENTIFIER = TypeAdapter[str](Identifier)
 _CANDIDATE_REF = "refs/agentic/candidate"
+_DELIVERY_REF = "refs/agentic/delivery"
 _TERMINAL = ("applied", "blocked", "needs_review")
 
 
@@ -38,7 +40,11 @@ def _overlap(first: Path, second: Path) -> bool:
 
 
 def _git(
-    directory: Path, *args: str, data: bytes | None = None, index: Path | None = None
+    directory: Path,
+    *args: str,
+    data: bytes | None = None,
+    index: Path | None = None,
+    commit_at: int | None = None,
 ) -> bytes:
     env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     env.update(
@@ -53,6 +59,15 @@ def _git(
     )
     if index is not None:
         env["GIT_INDEX_FILE"] = str(index)
+    if commit_at is not None:
+        env.update(
+            GIT_AUTHOR_NAME="Agentic Engineering",
+            GIT_AUTHOR_EMAIL="runner@example.invalid",
+            GIT_COMMITTER_NAME="Agentic Engineering",
+            GIT_COMMITTER_EMAIL="runner@example.invalid",
+            GIT_AUTHOR_DATE=f"@{commit_at} +0000",
+            GIT_COMMITTER_DATE=f"@{commit_at} +0000",
+        )
     result = subprocess.run(
         [
             "git",
@@ -363,13 +378,12 @@ class RestrictedExecutor:
                 os.rename(bundle, destination)
             return self._transition(conn, event, "applied")
 
-    def _recover_candidate(self, event: ExecutionEvent, candidate: Path) -> ExecutionEvent:
+    def _verify_candidate(self, event: ExecutionEvent, candidate: Path) -> bool:
         repository = candidate / "repository.git"
         diff_file = candidate / "candidate.diff"
         verified = False
         if (
-            event.state == "prepared"
-            and candidate.is_dir()
+            candidate.is_dir()
             and not candidate.is_symlink()
             and repository.is_dir()
             and not repository.is_symlink()
@@ -394,7 +408,10 @@ class RestrictedExecutor:
                     verified = evidence == event.evidence and diff_file.read_bytes() == diff
             except (OSError, subprocess.SubprocessError, ValueError):
                 pass
-        if verified:
+        return verified
+
+    def _recover_candidate(self, event: ExecutionEvent, candidate: Path) -> ExecutionEvent:
+        if event.state == "prepared" and self._verify_candidate(event, candidate):
             return self._publish(event, None)
         with self.approvals._connect() as conn:
             return self._transition(
@@ -402,6 +419,112 @@ class RestrictedExecutor:
                 event,
                 "needs_review",
                 reason="Published candidate does not match the execution record",
+            )
+
+    def _verified_delivery_repository(
+        self, conn: sqlite3.Connection, candidate: CandidateCommit
+    ) -> Path | None:
+        event = self._latest(conn, candidate.grant_id)
+        if event is None or event.state != "applied" or event.evidence is None:
+            return None
+        evidence = event.evidence
+        if (
+            (event.scope.repository, event.scope.workspace) != (self.repository, self.workspace)
+            or candidate.ref != event.grant.ref
+            or candidate.base_commit != event.scope.base_commit
+            or candidate.patch_sha256 != event.grant.patch_sha256
+            or (candidate.tree, candidate.diff_sha256, candidate.changed_paths)
+            != (evidence.tree, evidence.diff_sha256, evidence.changed_paths)
+        ):
+            return None
+        bundle = self.workspace / candidate.grant_id
+        repository = bundle / "repository.git"
+        try:
+            self._check_bound_paths()
+            if not self._verify_candidate(event, bundle):
+                return None
+            if not self._head_matches(self.repository, candidate.base_commit):
+                return None
+            oid = _git(repository, "rev-parse", "--verify", _DELIVERY_REF).decode().strip()
+            header = _git(repository, "show", "-s", "--format=%T %P", oid).decode().split()
+            if oid != candidate.commit or header != [candidate.tree, candidate.base_commit]:
+                return None
+            objects = _git(
+                repository,
+                "rev-list",
+                "--objects",
+                "--no-object-names",
+                "--missing=print",
+                f"{oid}^{{tree}}",
+                f"{candidate.base_commit}^{{tree}}",
+            )
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return None
+        return None if any(line.startswith(b"?") for line in objects.splitlines()) else repository
+
+    def candidate_commit(self, grant_id: str) -> CandidateCommit:
+        """Register an exact, deterministic commit in an already authorized candidate bundle."""
+        grant_id = _IDENTIFIER.validate_python(grant_id)
+        self._check_bound_paths()
+        history = self.history(grant_id)
+        if replay_execution(history).status != "GO":
+            raise ValueError("The execution did not yield a verified candidate")
+        event = history[-1]
+        evidence = event.evidence
+        consumed_at = event.grant.consumed_at
+        if evidence is None or consumed_at is None:
+            raise ValueError("The published candidate is missing execution evidence")
+        if (event.scope.repository, event.scope.workspace) != (self.repository, self.workspace):
+            raise ValueError("The executor does not match the bound execution scope")
+        bundle = self.workspace / grant_id
+        repository = bundle / "repository.git"
+        with self._execution_lock(grant_id):
+            if not self._verify_candidate(event, bundle):
+                raise ValueError("Published candidate does not match the execution record")
+            if not self._head_matches(self.repository, event.scope.base_commit):
+                raise ValueError("The source HEAD changed from the approved base commit")
+            with self.approvals._connect() as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                if not self.approvals._has_current_approval(conn, event.grant.ref):
+                    raise ValueError("Candidate spec revision is no longer current and approved")
+                commit = (
+                    _git(
+                        repository,
+                        "commit-tree",
+                        evidence.tree,
+                        "-p",
+                        event.scope.base_commit,
+                        "--no-gpg-sign",
+                        "-m",
+                        "生成需求验收候选提交",
+                        commit_at=int(consumed_at.timestamp()),
+                    )
+                    .decode()
+                    .strip()
+                )
+                old = (
+                    _git(repository, "for-each-ref", "--format=%(objectname)", _DELIVERY_REF)
+                    .decode()
+                    .strip()
+                )
+                if old and old != commit:
+                    raise ValueError(
+                        "Published commit reference differs from the verified candidate"
+                    )
+                if not old:
+                    _git(repository, "update-ref", _DELIVERY_REF, commit, "0" * len(commit))
+                header = _git(repository, "show", "-s", "--format=%T %P", commit).decode().split()
+                if header != [evidence.tree, event.scope.base_commit]:
+                    raise ValueError("Candidate commit tree or parent does not match the execution")
+            return CandidateCommit(
+                ref=event.grant.ref,
+                grant_id=grant_id,
+                commit=commit,
+                tree=evidence.tree,
+                base_commit=event.scope.base_commit,
+                diff_sha256=evidence.diff_sha256,
+                patch_sha256=event.grant.patch_sha256,
+                changed_paths=evidence.changed_paths,
             )
 
     def execute(self, grant_id: str, patch: bytes) -> ExecutionEvent:

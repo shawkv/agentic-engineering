@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 778" width="820" height="778" role="img" aria-labelledby="title desc" xml:lang="en">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 800" width="820" height="800" role="img" aria-labelledby="title desc" xml:lang="en">
   <title id="title">Enterprise coding delivery architecture</title>
   <desc id="desc">OpenSpec supplies the spec. Agentic Engineering manages human approval, one-time authorization, and delivery decisions. Coding agents and CI supply changes and evidence. The implemented foundation is shown at the bottom.</desc>
   <defs>
@@ -14,7 +14,7 @@
       .edge { fill: none; stroke: #222; stroke-width: 1.35; marker-end: url(#arrow); }
     </style>
   </defs>
-  <rect width="820" height="778" rx="12" fill="#fff"/>
+  <rect width="820" height="800" rx="12" fill="#fff"/>
   <g font-family="system-ui, PingFang SC, Microsoft YaHei, sans-serif" fill="#181818">
     <text class="title" x="36" y="42">Enterprise coding delivery architecture</text>
     <text class="body" x="36" y="70">Target design · from specification to controlled execution and review</text>
@@ -60,10 +60,11 @@
     <text class="node" x="450" y="552">NO_GO · Pause delivery</text>
     <text class="body" x="450" y="574">Add evidence, narrow scope, or seek reapproval</text>
 
-    <rect x="36" y="638" width="748" height="113" rx="5" fill="#f5f5f5" stroke="#222" stroke-width="1.5"/>
+    <rect x="36" y="638" width="748" height="135" rx="5" fill="#f5f5f5" stroke="#222" stroke-width="1.5"/>
     <text class="node" x="52" y="667">Implemented foundation</text>
     <text class="body" x="52" y="690">Typed protocols and JSON Schemas · SQLite gate history and restart recovery</text>
     <text class="body" x="52" y="712">M1.1 · Pending revision recovery, revision approval, and single-use patch grants</text>
     <text class="body" x="52" y="734">M1.2 · Restricted execution, candidate Git trees, recovery, and offline replay</text>
+    <text class="body" x="52" y="756">M2 · OpenSpec pilot, exact-commit verification, and human review packets</text>
   </g>
 </svg>

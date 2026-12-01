@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 778" width="820" height="778" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 800" width="820" height="800" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
   <title id="title">企业级编码交付架构</title>
   <desc id="desc">OpenSpec 汇入规格。Agentic Engineering 管理人工审批、一次性授权和交付门禁。编码 Agent 和 CI 提供实际改动与验证证据。图底部标出当前实现。</desc>
   <defs>
@@ -14,7 +14,7 @@
       .edge { fill: none; stroke: #222; stroke-width: 1.35; marker-end: url(#arrow); }
     </style>
   </defs>
-  <rect width="820" height="778" rx="12" fill="#fff"/>
+  <rect width="820" height="800" rx="12" fill="#fff"/>
   <g font-family="system-ui, PingFang SC, Microsoft YaHei, sans-serif" fill="#181818">
     <text class="title" x="36" y="42">企业级编码交付架构</text>
     <text class="body" x="36" y="70">目标架构 · 从规格、受限实施到评审</text>
@@ -60,10 +60,11 @@
     <text class="node" x="450" y="552">NO_GO · 暂停交付</text>
     <text class="body" x="450" y="574">补齐证据、缩小范围或重新审批</text>
 
-    <rect x="36" y="638" width="748" height="113" rx="5" fill="#f5f5f5" stroke="#222" stroke-width="1.5"/>
+    <rect x="36" y="638" width="748" height="135" rx="5" fill="#f5f5f5" stroke="#222" stroke-width="1.5"/>
     <text class="node" x="52" y="667">当前已实现</text>
     <text class="body" x="52" y="690">类型协议与 JSON Schema · SQLite 门禁历史与重启恢复</text>
     <text class="body" x="52" y="712">M1.1 · 待审批规格恢复、版本审批与一次性补丁授权记录</text>
     <text class="body" x="52" y="734">M1.2 · 受限执行、候选 Git 树、中断恢复与离线回放</text>
+    <text class="body" x="52" y="756">M2 · OpenSpec 试点、按提交复验与人工评审包</text>
   </g>
 </svg>

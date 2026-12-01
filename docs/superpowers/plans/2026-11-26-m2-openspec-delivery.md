@@ -2,7 +2,7 @@
 
 **交付目标**　用「列表空态新增重试按钮」跑通 OpenSpec 规格、人工审批、候选补丁、独立 CI 复验和人工评审包。同一条流水线应能证明为什么正确变更可以送审，以及为什么其它候选被阻断。
 
-**当前基线**　`feat/core-protocol` 的最后提交为 `a8f160e`。M1.1 审批、M1.2 受限执行与回放都在当前工作区，尚未提交。2026-11-26 使用该工作区复跑 54 项测试通过。M1.2 已提供候选 Git 树、实际 Diff、执行事件和局部执行门禁。
+**实施基线**　M1.1 和 M1.2 已随 `774ab9d` 合入 `main`，基线全量测试 54 项通过。M2 复用候选 Git 树、实际 Diff、执行事件和执行门禁。
 
 **实施边界**　OpenSpec 是唯一规格入口。Python 核心复用现有 `Spec`、`ApprovalStore`、`RestrictedExecutor` 和 `GateDecision`。M2 首先验证本地可复现的 CI 交接。人工评审包是本阶段的交付终点，团队身份、托管 CI 与合并授权沿现有路线图接入。
 
@@ -20,7 +20,7 @@ OpenSpec 变更 + 可信验收清单 + 代码基线
 
 ### 1. 固定 OpenSpec 输入及审批对象
 
-试点拟固定 `@fission-ai/openspec@2.2.0`。官方包要求 Node.js `>=22.20.0`，本机已核对 Node.js `26.7.0`。当前 `openspec` 命令未安装，真实 CLI 对 fixture 的输出验收安排在第一批任务。适配器调用预配置的准确版本，运行目录是从指定规格源提交导出的独立快照。CLI 运行超时、退出码异常、JSON 结构不符或校验结果无效时中止导入。 [官方版本](https://github.com/Fission-AI/OpenSpec/releases/tag/v2.2.0) · [版本与 Node.js 约束](https://github.com/Fission-AI/OpenSpec/blob/v2.2.0/package.json) · [CLI 文档](https://github.com/Fission-AI/OpenSpec/blob/v2.2.0/docs/cli.md#validation-commands)
+试点固定 `@fission-ai/openspec@2.2.0`，真实 CLI 验收使用临时目录中的安装。官方包要求 Node.js `>=22.20.0`。适配器调用预配置的准确版本，运行目录是从指定规格源提交导出的独立快照。CLI 运行超时、退出码异常、JSON 结构不符或校验结果无效时中止导入。 [官方版本](https://github.com/Fission-AI/OpenSpec/releases/tag/v2.2.0) · [版本与 Node.js 约束](https://github.com/Fission-AI/OpenSpec/blob/v2.2.0/package.json) · [CLI 文档](https://github.com/Fission-AI/OpenSpec/blob/v2.2.0/docs/cli.md#validation-commands)
 
 ```sh
 openspec validate add-list-retry --type change --strict --json --no-interactive
@@ -29,7 +29,7 @@ openspec show add-list-retry --type change --json --deltas-only --no-interactive
 
 - 用 `show` JSON 的 `id`、`title` 和结构化 `deltas` 填充 `Spec`。从 `requirement.name` 和 `scenarios[].name / rawText` 保留验收场景及原文。对 CLI 根目录、变更 ID、基础规格、增量规格及相关配置建立可核对的来源清单。首批处理 `ADDED`、`MODIFIED`，遇到其它操作时返回明确的导入阻断。 [上游输出实现](https://github.com/Fission-AI/OpenSpec/blob/v2.2.0/src/commands/change.ts#L146-L170) · [场景解析实现](https://github.com/Fission-AI/OpenSpec/blob/v2.2.0/src/core/parsers/markdown-parser.ts#L143-L175)
 - 可信清单显式给出稳定的 `case_id`、场景定位及受控测试入口。定位包含能力路径、需求名和场景名。新增行为和既有回归都要能映射到有效测试，缺失、重复或歧义在审批前报出。首例使用 `retry-on-empty` 和 `populated-list-regression` 两个验收标识。
-- 将规格来源、代码基线提交、精确路径白名单、验收映射、测试计划摘要和门禁策略版本组成一份不可变快照。持久化快照后，将摘要写入 `Spec.source_refs`，由现有审批存储确认该版本。重跑同一导入请求复用该版本。快照内容变化时创建新版本，旧审批、授权及 CI 证据继续可查。
+- 将规格来源、代码基线提交、精确路径白名单、验收映射、测试计划摘要和门禁策略版本组成一份不可变快照。将快照和带摘要的规格版本写入同一 SQLite 事务，由现有审批存储确认该版本。重跑同一导入请求复用该版本。快照内容变化时创建新版本，旧审批、授权及 CI 证据继续可查。
 
 ### 2. 生成与验证实际候选提交
 
@@ -39,10 +39,10 @@ openspec show add-list-retry --type change --json --deltas-only --no-interactive
 
 ### 3. 独立验证与交付门禁
 
-- 验证入口只运行已审批的测试计划。可信 runner 在独立、无凭据的环境按提交检出基线和候选。它观测实际执行的用例与退出结果并生成结构化证据。试点用例与测试选择由受保护的 harness 提供，候选补丁只能修改样例应用允许的路径。
+- 可信 runner 为每个用例按基线或候选提交建立独立检出。试点由固定摘要的 harness 运行可信合成用例，其子进程使用精简环境。每次运行记录实际测试标识、退出码和输出标记。候选补丁只能修改样例应用允许的路径。
 - 基线应确认重试新增用例因预期断言失败，且有数据列表回归通过。候选应同时通过新增行为和有数据列表回归。超时、启动失败、用例未收集、跳过或被取消统一记为 `unverified`，并保留诊断日志。运行完成但断言失败记为 `failed`。
-- 每项证据携带 `run_id`、规格版本引用、代码提交、`case_id`、runner 运行标识、测试计划摘要和产物摘要。基线和候选使用各自的证据键。只接收已登记 runner 的回执，拒绝冲突的重复结果。产物摘要不符或绑定值过期时要求重新验证。
-- 交付门禁根据当前获批快照和已登记候选计算 `GO` / `NO_GO`。发送评审包前，以同一事务复核当前版本和候选引用，避免并发修订后仍将旧包标为可评审。评审包包含快照、审批、补丁与 Diff 摘要、候选提交、逐条证据、决定和原因。放行含义是进入人工评审，合并由独立授权流程处理。
+- 每项证据携带规格版本与快照摘要、代码提交、稳定验收标识和实际测试标识、runner 运行标识与起始时间、测试计划和原始报告摘要。门禁对照已审批测试映射，并从报告核对回执结论。相同回执重复送达时复用原记录。重试保留历史，生效顺序取可信 runner 的启动时间。
+- 交付门禁根据当前获批快照和已登记候选计算 `GO` / `NO_GO`。发送评审包前，在同一事务中复核当前版本、候选引用、实际 Diff 和来源基线。候选按已登记授权的签发顺序生效。评审包包含快照、审批、补丁与 Diff 摘要、候选提交、逐条证据、决定和原因。放行含义是进入人工评审，合并由独立授权流程处理。
 
 ## 实施任务
 
@@ -68,13 +68,20 @@ openspec show add-list-retry --type change --json --deltas-only --no-interactive
 | 审批后提交新版规格 | `NO_GO`，新版等待审批 | 新旧版本引用、旧审批和失效原因 |
 | CI 结果属于旧候选提交 | `NO_GO`，复验当前提交 | 当前与回执中的两个提交标识 |
 
-**恢复复验**　额外注入三处故障。规格快照落盘后、审批版本登记前中断时，重启复用快照并补齐登记。候选引用写入后、候选登记前中断时，重读并验证原提交。CI 结果到达后与规格修订并发时，旧结果只能留作历史。相同 CI 回执重复到达时复用原记录，结果相互冲突时阻断。
+**恢复复验**　规格版本已写入但快照写入失败时，事务回滚两笔写入，重启后可重新冻结为首个版本。候选引用写入后、候选登记前中断时，重新验证并登记原提交。CI 超时后重新运行可补齐证据。CI 结果入库与规格修订并发时，旧结果继续可查，由当前审批门禁阻断旧版本。相同 CI 回执重复到达时复用原记录，同一次运行的结果相互冲突时阻断。
 
 **交付门槛**　真实上游 CLI 契约测试、五种端到端验收、故障恢复用例和全量质量检查全部通过后，更新 README、NoteTool 和 `.agent/state.json`。记录每阶段耗时、重试次数和各阻断原因，测试日志仅使用合成样例。后续 M3 沿用证据和评审包协议接入缺陷修复，M4 增加 CLI 与评估，M5 接入企业身份和托管 CI。
 
+## 试点验收记录
+
+- 在 Python 3.11 和 3.13 上使用真实 OpenSpec 2.2.0 跑全量测试，两个环境均通过 91 项。Ruff lint、改动文件格式、mypy、wheel 构建与架构 SVG 解析通过。
+- 五项交付验收通过。正确补丁生成可送审的评审包。没有有数据列表回执时报告缺失用例。越界时指出 `unrelated.txt`。规格修订后要求新审批。真实旧候选提交的回执被拒收并指出新旧提交。
+- 规格事务回滚、候选登记重试、CI 超时重试和回执与审批并发均通过。补充验证覆盖测试错绑、报告结果不一致、实际 Diff 损坏、未改动的 Git 对象缺失及延迟回执。
+- Python 3.13 全量耗时 25.05 秒。真实 CLI 接入到评审用例 1.48 秒，旧候选阻断用例 1.16 秒，候选登记恢复 0.72 秒，含 CI 重试与并发校验的用例 1.44 秒。候选登记恢复和 CI 复验各验证一次有效重试。
+
 ```sh
-uv run --locked pytest -q tests/integration/test_openspec_contract.py tests/integration/test_feature_delivery.py
-uv run --locked pytest -q
+# AGENTIC_OPENSPEC 指向 OpenSpec 2.2.0 的可执行文件
+AGENTIC_OPENSPEC="$openspec_cli" uv run --locked pytest -q
 uv run --locked ruff check .
 uv run --locked mypy src
 ```

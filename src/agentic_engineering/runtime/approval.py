@@ -119,16 +119,22 @@ class ApprovalStore:
             raise ValueError("Only draft specs can be submitted for approval")
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            latest = self._latest_revision(conn, run_id, snapshot.spec_id)
-            if latest != expected:
-                raise ValueError(f"Revision conflict: expected {expected}, current {latest}")
-            ref = SpecRevisionRef(run_id=run_id, spec_id=snapshot.spec_id, revision=latest + 1)
-            conn.execute(
-                """INSERT INTO spec_revisions(run_id, spec_id, revision, spec_json)
-                VALUES (?, ?, ?, ?)""",
-                (ref.run_id, ref.spec_id, ref.revision, snapshot.model_dump_json()),
-            )
+            ref = self._submit_in_transaction(conn, run_id, snapshot, expected)
         return SpecRevision(ref=ref, spec=snapshot, status="pending")
+
+    def _submit_in_transaction(
+        self, conn: sqlite3.Connection, run_id: str, draft: Spec, expected: int
+    ) -> SpecRevisionRef:
+        latest = self._latest_revision(conn, run_id, draft.spec_id)
+        if latest != expected:
+            raise ValueError(f"Revision conflict: expected {expected}, current {latest}")
+        ref = SpecRevisionRef(run_id=run_id, spec_id=draft.spec_id, revision=latest + 1)
+        conn.execute(
+            """INSERT INTO spec_revisions(run_id, spec_id, revision, spec_json)
+            VALUES (?, ?, ?, ?)""",
+            (ref.run_id, ref.spec_id, ref.revision, draft.model_dump_json()),
+        )
+        return ref
 
     def get_revision(self, ref: SpecRevisionRef) -> SpecRevision | None:
         """Read a revision and any approval recorded for it, including historical revisions."""
