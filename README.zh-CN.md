@@ -68,6 +68,6 @@ AGENTIC_OPENSPEC="$openspec_tools/node_modules/.bin/openspec" \
   uv run --locked pytest -q tests/integration/test_openspec_contract.py tests/integration/test_feature_delivery.py
 ```
 
-可信调用方将 `OpenSpecImporter.load()` 的结果转为快照，通过 `FeatureWorkflow` 冻结、授权和生成候选提交。独立 runner 的回执包含规格版本、准确提交、用例和报告摘要。试点 runner 只用于可信合成样例，托管 CI、执行沙箱和团队身份属于后续集成。 [端到端示例](tests/integration/test_feature_delivery.py) · [M2 实施方案](docs/superpowers/plans/2026-11-26-m2-openspec-delivery.md)
+可信调用方将 `OpenSpecImporter.load()` 的结果转为快照，通过 `FeatureWorkflow` 冻结、授权和生成候选提交。独立 runner 的回执包含规格版本、准确提交、用例和报告摘要。试点 runner 只用于可信合成样例，托管 CI、执行沙箱和团队身份属于后续集成。 [端到端示例](tests/integration/test_feature_delivery.py) · [M2 实施方案](docs/superpowers/plans/2026-11-26-m2-openspec-delivery.md) · [贡献者复跑指南](docs/m2-contributor-replay.md)
 
 [安全政策](SECURITY.md) · [MIT 许可证](LICENSE)

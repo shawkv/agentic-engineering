@@ -68,6 +68,6 @@ AGENTIC_OPENSPEC="$openspec_tools/node_modules/.bin/openspec" \
   uv run --locked pytest -q tests/integration/test_openspec_contract.py tests/integration/test_feature_delivery.py
 ```
 
-A trusted caller converts `OpenSpecImporter.load()` into a feature snapshot, then uses `FeatureWorkflow` to freeze it, authorize a patch, and build the candidate. Runner receipts bind the spec revision, exact commit, test case, and report digest. The pilot runner is for trusted synthetic fixtures. Hosted CI, an execution sandbox for untrusted workloads, and team identity are later integrations. [End-to-end example](tests/integration/test_feature_delivery.py) · [M2 implementation plan](docs/superpowers/plans/2026-11-26-m2-openspec-delivery.md)
+A trusted caller converts `OpenSpecImporter.load()` into a feature snapshot, then uses `FeatureWorkflow` to freeze it, authorize a patch, and build the candidate. Runner receipts bind the spec revision, exact commit, test case, and report digest. The pilot runner is for trusted synthetic fixtures. Hosted CI, an execution sandbox for untrusted workloads, and team identity are later integrations. [End-to-end example](tests/integration/test_feature_delivery.py) · [M2 implementation plan](docs/superpowers/plans/2026-11-26-m2-openspec-delivery.md) · [Contributor replay guide](docs/m2-contributor-replay.md)
 
 [Security](SECURITY.md) · [MIT license](LICENSE)
